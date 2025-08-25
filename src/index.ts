@@ -9,22 +9,55 @@ import {
 import { z } from "zod";
 import fetch from 'node-fetch';
 import JSONPath from 'jsonpath';
+import { readFileSync, existsSync } from 'fs';
+import { resolve } from 'path';
 
-// Helper function to fetch data
-async function fetchData(url: string) {
-    const response = await fetch(url, {
-        headers: {
-            'Accept': 'application/json',
-            'User-Agent': 'Mozilla/5.0'
-        }
-    });
-    
-    if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+// Helper function to determine if string is a URL
+function isUrl(str: string): boolean {
+    try {
+        new URL(str);
+        return true;
+    } catch {
+        return false;
     }
-    
-    const data = await response.json();
-    return data;
+}
+
+// Helper function to load data from URL or file
+async function loadData(source: string): Promise<any> {
+    if (isUrl(source)) {
+        // Load from URL
+        const response = await fetch(source, {
+            headers: {
+                'Accept': 'application/json',
+                'User-Agent': 'Mozilla/5.0'
+            }
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        
+        return await response.json();
+    } else {
+        // Load from file path
+        const filePath = resolve(source);
+        
+        if (!existsSync(filePath)) {
+            throw new Error(`File not found: ${filePath}`);
+        }
+        
+        try {
+            const fileContent = readFileSync(filePath, 'utf-8');
+            return JSON.parse(fileContent);
+        } catch (error) {
+            throw new Error(`Failed to parse JSON file: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        }
+    }
+}
+
+// Legacy function for backwards compatibility
+async function fetchData(url: string) {
+    return loadData(url);
 }
 
 // Handle array operations
@@ -388,12 +421,12 @@ const server = new Server(
 
 // Schema definitions
 const QueryArgumentsSchema = z.object({
-    url: z.string().url(),
+    source: z.string(),
     jsonPath: z.string(),
 });
 
 const FilterArgumentsSchema = z.object({
-    url: z.string().url(),
+    source: z.string(),
     jsonPath: z.string(),
     condition: z.string(),
 });
@@ -404,31 +437,31 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         tools: [
             {
                 name: "query",
-                description: "Query JSON data using JSONPath syntax",
+                description: "Query JSON data using JSONPath syntax from a URL or local file",
                 inputSchema: {
                     type: "object",
                     properties: {
-                        url: {
+                        source: {
                             type: "string",
-                            description: "URL of the JSON data source",
+                            description: "URL or local file path of the JSON data source (e.g., 'https://api.example.com/data.json' or './data.json')",
                         },
                         jsonPath: {
                             type: "string",
                             description: "JSONPath expression (e.g. $.store.book[*].author)",
                         }
                     },
-                    required: ["url", "jsonPath"],
+                    required: ["source", "jsonPath"],
                 },
             },
             {
                 name: "filter",
-                description: "Filter JSON data using conditions",
+                description: "Filter JSON data using conditions from a URL or local file",
                 inputSchema: {
                     type: "object",
                     properties: {
-                        url: {
+                        source: {
                             type: "string",
-                            description: "URL of the JSON data source",
+                            description: "URL or local file path of the JSON data source (e.g., 'https://api.example.com/data.json' or './data.json')",
                         },
                         jsonPath: {
                             type: "string",
@@ -439,7 +472,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                             description: "Filter condition (e.g. @.price < 10)",
                         }
                     },
-                    required: ["url", "jsonPath", "condition"],
+                    required: ["source", "jsonPath", "condition"],
                 },
             }
         ],
@@ -451,8 +484,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     try {
         if (name === "query") {
-            const { url, jsonPath } = QueryArgumentsSchema.parse(args);
-            const jsonData = await fetchData(url);
+            const { source, jsonPath } = QueryArgumentsSchema.parse(args);
+            const jsonData = await loadData(source);
             
             // Handle complex filtering with string operations
             const filterMatch = jsonPath.match(/\[\?\((.+?)\)\]/);
@@ -651,8 +684,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             };
         }
         else if (name === "filter") {
-            const { url, jsonPath, condition } = FilterArgumentsSchema.parse(args);
-            const jsonData = await fetchData(url);
+            const { source, jsonPath, condition } = FilterArgumentsSchema.parse(args);
+            const jsonData = await loadData(source);
             
             // Get base data using jsonPath
             let baseData = JSONPath.value(jsonData, jsonPath);

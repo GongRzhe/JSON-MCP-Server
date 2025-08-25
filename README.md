@@ -1,6 +1,6 @@
 # JSON MCP Server (@gongrzhe/server-json-mcp@1.0.3)
 
-A JSON Model Context Protocol (MCP) server implementation for querying and manipulating JSON data. This server enables LLMs to interact with JSON data through a set of standardized tools.
+A JSON Model Context Protocol (MCP) server implementation for querying and manipulating JSON data from URLs and local files. This server enables LLMs to interact with JSON data through a set of standardized tools, supporting both remote APIs and local JSON files.
 
 <a href="https://glama.ai/mcp/servers/9g137c4b4k">
   <img width="380" height="200" src="https://glama.ai/mcp/servers/9g137c4b4k/badge" alt="JSON Server MCP server" />
@@ -24,17 +24,19 @@ server-json-mcp
 ### Tools
 
 - **query**
-  - Query JSON data using JSONPath syntax with extended operations
+  - Query JSON data using JSONPath syntax with extended operations from URLs or local files
   - Input:
-    - `url` (string): URL of the JSON data source
+    - `source` (string): URL or local file path of the JSON data source
     - `jsonPath` (string): JSONPath expression with optional operations
 
 - **filter**
-  - Filter JSON data using conditions
+  - Filter JSON data using conditions from URLs or local files
   - Input:
-    - `url` (string): URL of the JSON data source
+    - `source` (string): URL or local file path of the JSON data source
     - `jsonPath` (string): Base JSONPath expression
     - `condition` (string): Filter condition
+
+The `source` parameter accepts both URLs (e.g., `https://api.example.com/data.json`) and local file paths (e.g., `./data.json`). The server automatically detects and handles both types appropriately.
 
 ### Supported Operations
 
@@ -66,6 +68,42 @@ server-json-mcp
 #### Aggregation Operations
 - **Group**: `$.groupBy(category)`
 - **Stats**: `$.sum(price)`, `$.avg(price)`, `$.min(price)`, `$.max(price)`
+
+## Usage Examples
+
+### Query Remote API
+```json
+{
+  "tool": "query",
+  "arguments": {
+    "source": "https://jsonplaceholder.typicode.com/users",
+    "jsonPath": "$[0].name"
+  }
+}
+```
+
+### Query Local File
+```json
+{
+  "tool": "query",
+  "arguments": {
+    "source": "./data/users.json",
+    "jsonPath": "$.users[*].name"
+  }
+}
+```
+
+### Filter Local Data
+```json
+{
+  "tool": "filter",
+  "arguments": {
+    "source": "./products.json",
+    "jsonPath": "$.products[*]",
+    "condition": "@.price < 50"
+  }
+}
+```
 
 ## Configuration
 
@@ -114,10 +152,13 @@ Alternatively, you can use the node command directly if you have the package ins
 ## Notes
 
 1. All JSONPath expressions start with `$` representing the root object
-2. Array indices are zero-based
-3. String values in operations should be wrapped in quotes
+2. Array indices are zero-based (e.g., `$[0]` for first element)
+3. String values in operations should be wrapped in quotes (e.g., `$.contains('test')`)
 4. Date operations support 'days', 'months', and 'years' units
 5. Numeric operations support basic arithmetic operators (+, -, *, /)
+6. The server automatically detects URLs vs file paths - no configuration needed
+7. Local file paths are resolved relative to the server's working directory
+8. Only JSON files are supported for local sources
 
 ## License
 
